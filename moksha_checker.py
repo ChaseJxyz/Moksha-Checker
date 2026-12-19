@@ -21,7 +21,7 @@ if not cookie_files:
 # Sort by creation time (newest first)
 cookie_file = max(cookie_files, key=os.path.getctime)
 file_name = os.path.basename(cookie_file)
-#print(f"File name: {file_name}")
+# print(f"File name: {file_name}")
 
 # =====================================================================
 # 2. Check Expiration & Build Raw Cookie Header
@@ -36,25 +36,25 @@ with open(cookie_file, "r") as f:
         # Handle HttpOnly prefixes which curl ignores sometimes
         if line.startswith("#HttpOnly_"):
             line = line[10:]
-            
+
         if not line or line.startswith("#"):
             continue
-        
+
         parts = line.split("\t")
         if len(parts) >= 7:
             name = parts[5]
             value = parts[6].strip()
             cookie_str_parts.append(f"{name}={value}")
-            
+
             try:
                 expiration = int(parts[4])
             except ValueError:
                 continue
-            
+
             if expiration == 0:
                 print(f"Cookie '{name}' is NOT EXPIRED (Session cookie).")
                 continue
-            
+
             if expiration < current_time:
                 print(f"{name} has EXPIRED.")
                 exit(0)
@@ -98,16 +98,19 @@ uid_pattern = r"(?<=uid\=)\S+"
 results = {
     "rejected": "Rejected",
     "accepted": "🎉Accepted🎉",
-    "revisionrequested": "Revision Requested",
+    "revisionrequested": "R&R",
     "withdrawn": "Withdrawn",
     "inprogress": "In Progress",
 }
 
+
 def delister(lst):
     return "".join(lst)
 
+
 def despacer(name):
     return re.sub(r"(?<=[a-z])([A-Z])", r" \1", name)
+
 
 try:
     o = open(file="moksha_output", mode="r")
@@ -174,17 +177,27 @@ sub_uid = ""
 for i in range(len(url_array)):
     pos_difference = 0
     x = 0
-    
+
     # Passing BOTH -H and -b ensures cookies are sent even if domains mismatch (like techaro.lol vs moksha.io)
     # Added --compressed so curl decompresses gzip bytes into readable HTML text
     try:
-        result = subprocess.run([
-            "/usr/local/bin/curl-impersonate-ff", "-s", "-L", "--compressed", "--location-trusted",
-            url_array[i],
-            "-H", f"Cookie: {raw_cookie_header}",
-            "-b", cookie_file
-        ], capture_output=True, check=True)
-        html_str = result.stdout.decode('utf-8', errors='ignore')
+        result = subprocess.run(
+            [
+                "/usr/local/bin/curl-impersonate-ff",
+                "-s",
+                "-L",
+                "--compressed",
+                "--location-trusted",
+                url_array[i],
+                "-H",
+                f"Cookie: {raw_cookie_header}",
+                "-b",
+                cookie_file,
+            ],
+            capture_output=True,
+            check=True,
+        )
+        html_str = result.stdout.decode("utf-8", errors="ignore")
     except subprocess.CalledProcessError as e:
         print(f"{'Curl Error':<25}{'-':<15}{'-':<10}{'-':<3} {'-':<7}{13 * '*'}")
         continue
@@ -194,17 +207,23 @@ for i in range(len(url_array)):
     html_str = html_str.replace("\t", "")
     html_str = html_str.replace("\n", "")
     html_str = html_str.replace("\r", "")
-    
+
     market = re.findall(market_pattern, html_str)
-    
+
     # Graceful error catching if HTML structure is broken or blocked
     if not market:
         if "ThiswebsiteisrunningAnubisversion" in html_str:
-            print(f"{'Blocked by Anubis':<25}{'-':<15}{'-':<10}{'-':<3} {'-':<7}{13 * '*'}")
+            print(
+                f"{'Blocked by Anubis':<25}{'-':<15}{'-':<10}{'-':<3} {'-':<7}{13 * '*'}"
+            )
         elif "login" in html_str.lower():
-            print(f"{'Blocked by Login':<25}{'-':<15}{'-':<10}{'-':<3} {'-':<7}{13 * '*'}")
+            print(
+                f"{'Blocked by Login':<25}{'-':<15}{'-':<10}{'-':<3} {'-':<7}{13 * '*'}"
+            )
         elif not html_str:
-            print(f"{'Empty Response':<25}{'-':<15}{'-':<10}{'-':<3} {'-':<7}{13 * '*'}")
+            print(
+                f"{'Empty Response':<25}{'-':<15}{'-':<10}{'-':<3} {'-':<7}{13 * '*'}"
+            )
         else:
             print(f"{'Parse Error':<25}{'-':<15}{'-':<10}{'-':<3} {'-':<7}{13 * '*'}")
         continue
@@ -215,7 +234,7 @@ for i in range(len(url_array)):
     market = despacer(market)
     if len(market) > 24:
         market = f"{market[0:21]}..."
-        
+
     sub_status = re.findall(queue_pattern, html_str)
     if sub_status == []:
         sub_status = re.findall(status_pattern, html_str)
@@ -226,18 +245,18 @@ for i in range(len(url_array)):
         sub_status = delister(sub_status)
         if sub_status and ord(sub_status[0]) in range(48, 60):
             sub_status = int(sub_status)
-            
+
     sub_uid = re.findall(uid_pattern, url_array[i])
     sub_uid = delister(sub_uid)
     sub_uid = sub_uid + " "
-    
+
     if market in prev_dict and prev_dict[market][1] == sub_uid:
         if isinstance(sub_status, int):
             try:
                 pos_difference = int(prev_dict[market][0]) - int(sub_status)
             except ValueError:
                 pos_difference = 0
-                
+
     length = re.findall(days_pattern, html_str)
     length = delister(length)
     if length == "":
@@ -246,7 +265,7 @@ for i in range(len(url_array)):
     avg_length = delister(avg_length)
     if avg_length == "":
         avg_length = "-"
-        
+
     try:
         day_diff = -1 * (int(avg_length) - int(length))
         if day_diff > 0:
@@ -255,13 +274,13 @@ for i in range(len(url_array)):
             day_diff = f"({day_diff})"
     except ValueError:
         day_diff = " - "
-        
+
     print(
         f"{market:<25}{sub_status:<15}{length:<10}{avg_length:<3} {day_diff:<7}{13 * '*'}"
     )
     if pos_difference != 0:
         print(f"Change: {(pos_difference):>19}")
-        
+
     o.write(
         f"{market:<25}{sub_status:<15}{length:<10}{avg_length:<3} {day_diff:<7}{sub_uid:<14}\n"
     )
